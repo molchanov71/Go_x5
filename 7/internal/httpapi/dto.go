@@ -25,3 +25,11 @@ type StatusResponse struct {
 func orderResponse(order model.Order) OrderResponse {
 	return OrderResponse{ID: order.ID, Customer: order.Customer, Status: order.Status}
 }
+
+func orderSliceResponse(orders []model.Order) []OrderResponse {
+	res := make([]OrderResponse, 0, len(orders))
+	for i := range orders {
+		res = append(res, orderResponse(orders[i]))
+	}
+	return res
+}

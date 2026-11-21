@@ -12,8 +12,13 @@ var ErrEmptyCustomer = errors.New("customer is required")
 type Repository interface {
 	Create(string) (model.Order, error)
 	ByID(int) (model.Order, error)
+	All() ([]model.Order, error)
 }
 type Service struct{ repo Repository }
+
+func (s *Service) All() ([]model.Order, error) {
+	return s.repo.All()
+}
 
 func New(repo Repository) *Service { return &Service{repo: repo} }
 func (s *Service) Create(customer string) (model.Order, error) {

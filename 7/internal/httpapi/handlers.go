@@ -9,11 +9,13 @@ import (
 	"example.com/lesson9practice/internal/model"
 	"example.com/lesson9practice/internal/repository"
 	"example.com/lesson9practice/internal/service"
+	"example.com/lesson9practice/internal/utils"
 )
 
 type Orders interface {
 	Create(string) (model.Order, error)
 	ByID(int) (model.Order, error)
+	All() ([]model.Order, error)
 }
 type API struct {
 	orders Orders
@@ -26,8 +28,9 @@ func New(orders Orders, logger *slog.Logger) *API { return &API{orders: orders, 
 // @Summary Вернуть статус OK
 // @Tags orders
 // @Success 200 {object} StatusResponse
+// @Produce json
 // @Router /status [get]
-func (a *API) status(w http.ResponseWriter, r *http.Request) {
+func (a *API) status(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, 200, StatusResponse{Status: "ok"})
 }
 
@@ -93,6 +96,40 @@ func (a *API) getOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, orderResponse(order))
+}
+
+// getOrders godoc
+// @Summary Вернуть заказы с пагинацией
+// @Tags orders
+// @Param limit query int false "Максимальная длина среза" minimum(1) maximum(100) default(20)
+// @Param offset query int false "Смещение: индекс первого заказа" minimum(0) default(0)
+// @Success 200 {object} []OrderResponse
+// @Failure 400 {object} ErrorResponse
+// @Failure 500 {object} ErrorResponse
+// @Produce json
+// @Router /orders [get]
+func (a *API) getOrders(w http.ResponseWriter, r *http.Request) {
+	limit, offset, ok := utils.ParsePagination(r)
+	if !ok {
+		writeError(w, 400, "invalid pagination query", "INVALID_QUERY")
+		return
+	}
+	orders, err := a.orders.All()
+	if err != nil {
+		a.internalError(w, r, err)
+		return
+	}
+	if offset >= len(orders) {
+		writeJSON(w, http.StatusOK, orderSliceResponse([]model.Order{}))
+		return
+	}
+
+	end := len(orders)
+	if limit < len(orders)-offset {
+		end = offset + limit
+	}
+
+	writeJSON(w, http.StatusOK, orderSliceResponse(orders[offset:end]))
 }
 
 func (a *API) internalError(w http.ResponseWriter, r *http.Request, err error) {

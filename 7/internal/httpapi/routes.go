@@ -12,9 +12,10 @@ func (a *API) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/status", a.status)
 	mux.HandleFunc("POST /api/v1/orders", a.createOrder)
 	mux.HandleFunc("GET /api/v1/orders/{id}", a.getOrder)
+	mux.HandleFunc("GET /api/v1/orders", a.getOrders)
 	// Fallback с тем же путём, но без метода, сохраняет единый JSON-контракт.
 	mux.HandleFunc("/api/v1/status", methodNotAllowed("GET, HEAD"))
-	mux.HandleFunc("/api/v1/orders", methodNotAllowed("POST"))
+	mux.HandleFunc("/api/v1/orders", methodNotAllowed("GET, HEAD, POST"))
 	mux.HandleFunc("/api/v1/orders/{id}", methodNotAllowed("GET, HEAD"))
 	mux.HandleFunc("/api/v1/", func(w http.ResponseWriter, r *http.Request) { writeError(w, 404, "route not found", "ROUTE_NOT_FOUND") })
 	mux.Handle(

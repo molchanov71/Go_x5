@@ -2,6 +2,7 @@ package repository
 
 import (
 	"errors"
+	"slices"
 	"sync"
 
 	"example.com/lesson9practice/internal/model"
@@ -13,6 +14,24 @@ type Memory struct {
 	mu     sync.Mutex
 	nextID int
 	orders map[int]model.Order
+}
+
+func (m *Memory) All() ([]model.Order, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.orders == nil {
+		return nil, errors.New("orders map does not exist")
+	}
+	keys := make([]int, 0, len(m.orders))
+	for k := range m.orders {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	res := make([]model.Order, 0, len(m.orders))
+	for _, id := range keys {
+		res = append(res, m.orders[id])
+	}
+	return res, nil
 }
 
 func New() *Memory { return &Memory{nextID: 1, orders: make(map[int]model.Order)} }
