@@ -1,7 +1,7 @@
 package utils
 
 type ErrorResponse struct {
-	Error string `json:"error" example:"customer is required" binding:"required"`
+	Error string `json:"error" example:"invalid order" binding:"required"`
 	Code  string `json:"code" example:"VALIDATION_ERROR" binding:"required"`
 }
 

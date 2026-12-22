@@ -28,19 +28,10 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/order.Order"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/utils.ErrorResponse"
-                        }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/utils.ErrorResponse"
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/order.Order"
+                            }
                         }
                     },
                     "500": {
@@ -48,10 +39,19 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/utils.ErrorResponse"
                         }
+                    },
+                    "504": {
+                        "description": "Gateway Timeout",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
                     }
                 }
             },
             "post": {
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -61,7 +61,7 @@ const docTemplate = `{
                 "summary": "Создать заказ",
                 "parameters": [
                     {
-                        "description": "Имя покупателя",
+                        "description": "Позиции заказа",
                         "name": "in",
                         "in": "body",
                         "required": true,
@@ -103,6 +103,12 @@ const docTemplate = `{
                     },
                     "500": {
                         "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "504": {
+                        "description": "Gateway Timeout",
                         "schema": {
                             "$ref": "#/definitions/utils.ErrorResponse"
                         }
@@ -153,6 +159,12 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/utils.ErrorResponse"
                         }
+                    },
+                    "504": {
+                        "description": "Gateway Timeout",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
                     }
                 }
             }
@@ -168,6 +180,7 @@ const docTemplate = `{
                 "summary": "Вернуть историю изменений статуса заказа",
                 "parameters": [
                     {
+                        "minimum": 1,
                         "type": "integer",
                         "description": "ID заказа",
                         "name": "id",
@@ -179,7 +192,10 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/order.Order"
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/order.StatusChange"
+                            }
                         }
                     },
                     "400": {
@@ -199,12 +215,21 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/utils.ErrorResponse"
                         }
+                    },
+                    "504": {
+                        "description": "Gateway Timeout",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
                     }
                 }
             }
         },
         "/api/v1/orders/{id}/status": {
             "patch": {
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -214,11 +239,21 @@ const docTemplate = `{
                 "summary": "Обновить статус заказа",
                 "parameters": [
                     {
+                        "minimum": 1,
                         "type": "integer",
                         "description": "ID заказа",
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "description": "Новый статус заказа",
+                        "name": "in",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/order.UpdateStatusInput"
+                        }
                     }
                 ],
                 "responses": {
@@ -246,8 +281,26 @@ const docTemplate = `{
                             "$ref": "#/definitions/utils.ErrorResponse"
                         }
                     },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported Media Type",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/utils.ErrorResponse"
+                        }
+                    },
+                    "504": {
+                        "description": "Gateway Timeout",
                         "schema": {
                             "$ref": "#/definitions/utils.ErrorResponse"
                         }
@@ -257,6 +310,9 @@ const docTemplate = `{
         },
         "/health": {
             "get": {
+                "produces": [
+                    "application/json"
+                ],
                 "tags": [
                     "orders"
                 ],
@@ -275,9 +331,13 @@ const docTemplate = `{
     "definitions": {
         "order.CreateOrderInput": {
             "type": "object",
+            "required": [
+                "items"
+            ],
             "properties": {
                 "items": {
                     "type": "array",
+                    "minItems": 1,
                     "items": {
                         "$ref": "#/definitions/order.Item"
                     }
@@ -286,15 +346,30 @@ const docTemplate = `{
         },
         "order.Item": {
             "type": "object",
+            "required": [
+                "name",
+                "price",
+                "quantity"
+            ],
             "properties": {
+                "id": {
+                    "type": "integer",
+                    "readOnly": true,
+                    "example": 1
+                },
                 "name": {
-                    "type": "string"
+                    "type": "string",
+                    "example": "Keyboard"
                 },
                 "price": {
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": 1,
+                    "example": 500
                 },
                 "quantity": {
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": 1,
+                    "example": 2
                 }
             }
         },
@@ -302,10 +377,19 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "created_at": {
-                    "type": "string"
+                    "type": "string",
+                    "format": "date-time",
+                    "example": "2026-12-23T12:30:00Z"
+                },
+                "history": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/order.StatusChange"
+                    }
                 },
                 "id": {
-                    "type": "integer"
+                    "type": "integer",
+                    "example": 1
                 },
                 "items": {
                     "type": "array",
@@ -314,10 +398,16 @@ const docTemplate = `{
                     }
                 },
                 "status": {
-                    "$ref": "#/definitions/order.Status"
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/order.Status"
+                        }
+                    ],
+                    "example": "processing"
                 },
                 "total_price": {
-                    "type": "integer"
+                    "type": "integer",
+                    "example": 1000
                 }
             }
         },
@@ -336,6 +426,44 @@ const docTemplate = `{
                 "StatusCancelled"
             ]
         },
+        "order.StatusChange": {
+            "type": "object",
+            "properties": {
+                "changed_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "example": "2026-12-23T12:30:00Z"
+                },
+                "id": {
+                    "type": "integer",
+                    "example": 1
+                },
+                "status": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/order.Status"
+                        }
+                    ],
+                    "example": "processing"
+                }
+            }
+        },
+        "order.UpdateStatusInput": {
+            "type": "object",
+            "required": [
+                "status"
+            ],
+            "properties": {
+                "status": {
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/order.Status"
+                        }
+                    ],
+                    "example": "processing"
+                }
+            }
+        },
         "utils.ErrorResponse": {
             "type": "object",
             "required": [
@@ -349,7 +477,7 @@ const docTemplate = `{
                 },
                 "error": {
                     "type": "string",
-                    "example": "customer is required"
+                    "example": "invalid order"
                 }
             }
         },
@@ -375,7 +503,7 @@ var SwaggerInfo = &swag.Spec{
 	BasePath:         "/",
 	Schemes:          []string{},
 	Title:            "Orders API",
-	Description:      "",
+	Description:      "Backend-сервис заказов на Go",
 	InfoInstanceName: "swagger",
 	SwaggerTemplate:  docTemplate,
 	LeftDelim:        "{{",
