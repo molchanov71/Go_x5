@@ -132,8 +132,7 @@ func TestOrderServiceHistoryWithDBRepository(t *testing.T) {
 	require.Equal(t, []order.StatusChange{{ID: 20, Status: order.StatusNew, ChangedAt: now}}, history)
 }
 
-func TestUpdateAppendsOnlyNewHistory(t *testing.T) {
-	repository, mock := newRepository(t)
+func expectStatusUpdate(mock sqlmock.Sqlmock) order.Order {
 	now := time.Now().UTC()
 	value := order.Order{ID: 1, Status: order.StatusProcessing, History: []order.StatusChange{
 		{ID: 10, Status: order.StatusNew, ChangedAt: now},
@@ -148,6 +147,23 @@ func TestUpdateAppendsOnlyNewHistory(t *testing.T) {
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectQuery("INSERT INTO status_changes").WithArgs(order.StatusProcessing, now.Add(time.Second)).
 		WillReturnRows(sqlmock.NewRows([]string{"id", "status", "changed_at"}).AddRow(11, "processing", now.Add(time.Second)))
+	return value
+}
+
+func TestUpdateRollsBackWhenHistoryLinkFails(t *testing.T) {
+	repository, mock := newRepository(t)
+	value := expectStatusUpdate(mock)
+	wantErr := errors.New("history link failed")
+	mock.ExpectExec("INSERT INTO order_status_changes").WithArgs(int64(1), int64(11)).WillReturnError(wantErr)
+	mock.ExpectRollback()
+	saved, err := repository.Update(t.Context(), value)
+	require.ErrorIs(t, err, wantErr)
+	require.Empty(t, saved)
+}
+
+func TestUpdateAppendsOnlyNewHistory(t *testing.T) {
+	repository, mock := newRepository(t)
+	value := expectStatusUpdate(mock)
 	mock.ExpectExec("INSERT INTO order_status_changes").WithArgs(int64(1), int64(11)).
 		WillReturnResult(sqlmock.NewResult(0, 1))
 	mock.ExpectCommit()

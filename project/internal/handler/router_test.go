@@ -1,7 +1,9 @@
 package handler_test
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -79,6 +81,9 @@ func TestInvalidRequestsDoNotQueue(t *testing.T) {
 		{"too large", "POST", "", strings.Repeat(" ", utils.MaxBodyBytes) + "{}", "application/json", 413, "BODY_TOO_LARGE"},
 		{"wrong type", "POST", "", "{}", "text/plain", 415, "UNSUPPORTED_MEDIA_TYPE"},
 		{"missing", "GET", "/42", "", "", 404, "NOT_FOUND"},
+		{"zero id", "GET", "/0", "", "", 400, "INVALID_ID"},
+		{"negative history id", "GET", "/-1/history", "", "", 400, "INVALID_ID"},
+		{"zero status id", "PATCH", "/0/status", `{"status":"processing"}`, "application/json", 400, "INVALID_ID"},
 		{"bad id", "GET", "/abc", "", "", 400, "INVALID_ID"},
 		{"bad status", "PATCH", "/1/status", `{"status":"bad"}`, "application/json", 400, "VALIDATION_ERROR"},
 	} {
@@ -90,6 +95,42 @@ func TestInvalidRequestsDoNotQueue(t *testing.T) {
 			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &response))
 			require.Equal(t, tc.code, response.Code)
 			require.NotEmpty(t, response.Error)
+			require.Empty(t, queue)
+		})
+	}
+}
+
+func TestHealth(t *testing.T) {
+	router := handler.NewRouter(service.NewOrderService(memory.NewOrderRepository()), slog.New(slog.DiscardHandler))
+	w := request(t, router, "GET", "/health", "", "", http.StatusOK)
+	require.JSONEq(t, `{"status":"ok"}`, w.Body.String())
+}
+
+type failingCreateRepository struct {
+	order.Repository
+	err error
+}
+
+func (r failingCreateRepository) Create(context.Context, order.Order) (order.Order, error) {
+	return order.Order{}, r.err
+}
+
+func TestCreateFailureDoesNotExposeDatabaseErrorsOrQueue(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		err    error
+		status int
+		body   string
+	}{
+		{"timeout", context.DeadlineExceeded, 504, `{"error":"timeout exceeded","code":"GATEWAY_TIMEOUT"}`},
+		{"database", errors.New("INSERT INTO orders failed"), 500, `{"error":"internal server error","code":"INTERNAL_ERROR"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var queue queueSpy
+			svc := service.NewOrderServiceWithQueue(failingCreateRepository{err: tc.err}, &queue)
+			router := handler.NewRouter(svc, slog.New(slog.DiscardHandler))
+			w := request(t, router, "POST", "/api/v1/orders", `{"items":[{"name":"tea","quantity":1,"price":100}]}`, "application/json", tc.status)
+			require.JSONEq(t, tc.body, w.Body.String())
 			require.Empty(t, queue)
 		})
 	}
