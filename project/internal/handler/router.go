@@ -50,6 +50,7 @@ func NewRouter(service OrderService, logger *slog.Logger) http.Handler {
 // @Summary Вернуть статус OK
 // @Tags orders
 // @Success 200 {object} utils.StatusResponse
+// @Produce json
 // @Router /health [get]
 func (h *Handler) health(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, utils.StatusResponse{Status: "ok"})
@@ -58,14 +59,16 @@ func (h *Handler) health(w http.ResponseWriter, _ *http.Request) {
 // createOrder godoc
 // @Summary Создать заказ
 // @Tags orders
-// @Param in body order.CreateOrderInput true "Имя покупателя"
+// @Accept json
+// @Produce json
+// @Param in body order.CreateOrderInput true "Позиции заказа"
 // @Success 201 {object} order.Order
 // @Header 201 {string} Location "/api/v1/orders/{id}"
 // @Failure 400 {object} utils.ErrorResponse
 // @Failure 413 {object} utils.ErrorResponse
 // @Failure 415 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
-// @Produce json
+// @Failure 504 {object} utils.ErrorResponse
 // @Router /api/v1/orders [post]
 func (h *Handler) createOrder(w http.ResponseWriter, r *http.Request) {
 	var in *order.CreateOrderInput
@@ -83,6 +86,14 @@ func (h *Handler) createOrder(w http.ResponseWriter, r *http.Request) {
 			utils.WriteError(w, http.StatusBadRequest, "invalid order", "VALIDATION_ERROR")
 			return
 		}
+		if errors.Is(err, context.DeadlineExceeded) {
+			utils.WriteError(w, http.StatusGatewayTimeout, "timeout exceeded", "GATEWAY_TIMEOUT")
+			return
+		}
+		if errors.Is(err, context.Canceled) {
+			h.logger.Debug("request canceled")
+			return
+		}
 		h.logger.Error("failed to create order", slog.String("error", err.Error()))
 		utils.WriteError(w, http.StatusInternalServerError, "internal server error", "INTERNAL_ERROR")
 		return
@@ -91,18 +102,24 @@ func (h *Handler) createOrder(w http.ResponseWriter, r *http.Request) {
 	utils.WriteJSON(w, http.StatusCreated, orders)
 }
 
-// listOrders godoc
 // @Summary Вернуть все заказы
 // @Tags orders
-// @Success 200 {object} []order.Order
-// @Failure 400 {object} utils.ErrorResponse
-// @Failure 404 {object} utils.ErrorResponse
-// @Failure 500 {object} utils.ErrorResponse
 // @Produce json
+// @Success 200 {array} order.Order
+// @Failure 500 {object} utils.ErrorResponse
+// @Failure 504 {object} utils.ErrorResponse
 // @Router /api/v1/orders [get]
 func (h *Handler) listOrders(w http.ResponseWriter, r *http.Request) {
 	orders, err := h.service.List(r.Context())
 	if err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			utils.WriteError(w, http.StatusGatewayTimeout, "timeout exceeded", "GATEWAY_TIMEOUT")
+			return
+		}
+		if errors.Is(err, context.Canceled) {
+			h.logger.Debug("request canceled")
+			return
+		}
 		h.logger.Error("failed to list orders", slog.String("error", err.Error()))
 		utils.WriteError(w, http.StatusInternalServerError, "internal server error", "INTERNAL_ERROR")
 		return
@@ -113,23 +130,32 @@ func (h *Handler) listOrders(w http.ResponseWriter, r *http.Request) {
 // getOrderByID godoc
 // @Summary Вернуть заказ
 // @Tags orders
+// @Produce json
 // @Param id path int true "ID заказа" minimum(1)
 // @Success 200 {object} order.Order
 // @Failure 400 {object} utils.ErrorResponse
 // @Failure 404 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
-// @Produce json
+// @Failure 504 {object} utils.ErrorResponse
 // @Router /api/v1/orders/{id} [get]
 func (h *Handler) getOrderByID(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
+	if err != nil || id <= 0 {
 		utils.WriteError(w, http.StatusBadRequest, "invalid id", "INVALID_ID")
 		return
 	}
 	foundOrder, err := h.service.GetByID(r.Context(), id)
 	if err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			utils.WriteError(w, http.StatusGatewayTimeout, "timeout exceeded", "GATEWAY_TIMEOUT")
+			return
+		}
 		if errors.Is(err, order.ErrOrderNotFound) {
 			utils.WriteError(w, http.StatusNotFound, "order not found", "NOT_FOUND")
+			return
+		}
+		if errors.Is(err, context.Canceled) {
+			h.logger.Debug("request canceled")
 			return
 		}
 		h.logger.Error("failed to get order", slog.String("error", err.Error()))
@@ -142,18 +168,22 @@ func (h *Handler) getOrderByID(w http.ResponseWriter, r *http.Request) {
 // updateOrderStatus godoc
 // @Summary Обновить статус заказа
 // @Tags orders
-// @Param id path int true "ID заказа"
+// @Accept json
+// @Produce json
+// @Param id path int true "ID заказа" minimum(1)
 // @Param in body order.UpdateStatusInput true "Новый статус заказа"
 // @Success 200 {object} order.Order
 // @Failure 400 {object} utils.ErrorResponse
 // @Failure 404 {object} utils.ErrorResponse
 // @Failure 409 {object} utils.ErrorResponse
+// @Failure 413 {object} utils.ErrorResponse
+// @Failure 415 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
-// @Produce json
+// @Failure 504 {object} utils.ErrorResponse
 // @Router /api/v1/orders/{id}/status [patch]
 func (h *Handler) updateOrderStatus(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
+	if err != nil || id <= 0 {
 		utils.WriteError(w, http.StatusBadRequest, "invalid id", "INVALID_ID")
 		return
 	}
@@ -169,6 +199,10 @@ func (h *Handler) updateOrderStatus(w http.ResponseWriter, r *http.Request) {
 	updatedOrder, err := h.service.UpdateStatus(r.Context(), id, in.Status)
 	if err != nil {
 		switch {
+		case errors.Is(err, context.DeadlineExceeded):
+			utils.WriteError(w, http.StatusGatewayTimeout, "timeout exceeded", "GATEWAY_TIMEOUT")
+		case errors.Is(err, context.Canceled):
+			h.logger.Debug("request canceled")
 		case errors.Is(err, order.ErrOrderNotFound):
 			utils.WriteError(w, http.StatusNotFound, "order not found", "NOT_FOUND")
 		case errors.Is(err, order.ErrInvalidStatus):
@@ -187,21 +221,30 @@ func (h *Handler) updateOrderStatus(w http.ResponseWriter, r *http.Request) {
 // getOrderHistory godoc
 // @Summary Вернуть историю изменений статуса заказа
 // @Tags orders
-// @Param id path int true "ID заказа"
-// @Success 200 {object} []order.StatusChange
+// @Produce json
+// @Param id path int true "ID заказа" minimum(1)
+// @Success 200 {array} order.StatusChange
 // @Failure 400 {object} utils.ErrorResponse
 // @Failure 404 {object} utils.ErrorResponse
 // @Failure 500 {object} utils.ErrorResponse
-// @Produce json
+// @Failure 504 {object} utils.ErrorResponse
 // @Router /api/v1/orders/{id}/history [get]
 func (h *Handler) getOrderHistory(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil {
+	if err != nil || id <= 0 {
 		utils.WriteError(w, http.StatusBadRequest, "invalid id", "INVALID_ID")
 		return
 	}
 	history, err := h.service.History(r.Context(), id)
 	if err != nil {
+		if errors.Is(err, context.DeadlineExceeded) {
+			utils.WriteError(w, http.StatusGatewayTimeout, "timeout exceeded", "GATEWAY_TIMEOUT")
+			return
+		}
+		if errors.Is(err, context.Canceled) {
+			h.logger.Debug("request canceled")
+			return
+		}
 		if errors.Is(err, order.ErrOrderNotFound) {
 			utils.WriteError(w, http.StatusNotFound, "order not found", "NOT_FOUND")
 			return
