@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"strconv"
 
-	"example.com/order-service/internal/order"
-	"example.com/order-service/internal/utils"
+	"order_service/internal/order"
+	"order_service/internal/utils"
 	"github.com/go-chi/chi/v5"
 	httpSwagger "github.com/swaggo/http-swagger"
 )

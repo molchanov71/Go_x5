@@ -3,7 +3,7 @@ package memory
 import (
 	"context"
 
-	"example.com/order-service/internal/order"
+	"order_service/internal/order"
 )
 
 type OrderRepository struct {

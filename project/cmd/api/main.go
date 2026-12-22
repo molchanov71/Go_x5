@@ -6,10 +6,10 @@ import (
 	"net/http"
 	"os"
 
-	_ "example.com/order-service/docs"
-	"example.com/order-service/internal/handler"
-	"example.com/order-service/internal/repository/memory"
-	"example.com/order-service/internal/service"
+	_ "order_service/docs"
+	"order_service/internal/handler"
+	"order_service/internal/repository/memory"
+	"order_service/internal/service"
 )
 
 // @title Orders API

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"example.com/order-service/internal/order"
+	"order_service/internal/order"
 )
 
 type OrderService struct {

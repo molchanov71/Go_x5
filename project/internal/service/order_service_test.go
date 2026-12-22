@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"example.com/order-service/internal/order"
-	"example.com/order-service/internal/service"
+	"order_service/internal/order"
+	"order_service/internal/service"
 	"github.com/stretchr/testify/require"
 )
 
