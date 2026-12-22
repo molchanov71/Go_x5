@@ -11,10 +11,25 @@ import (
 
 type OrderService struct {
 	repository order.Repository
+	queue      TaskQueue
+}
+
+type TaskQueue interface {
+	Submit(orderID int64)
 }
 
 func NewOrderService(repository order.Repository) *OrderService {
 	return &OrderService{repository: repository}
+}
+
+func NewOrderServiceWithQueue(
+	repository order.Repository,
+	queue TaskQueue,
+) *OrderService {
+	return &OrderService{
+		repository: repository,
+		queue:      queue,
+	}
 }
 
 func (s *OrderService) Create(ctx context.Context, input order.CreateOrderInput) (order.Order, error) {
@@ -38,7 +53,16 @@ func (s *OrderService) Create(ctx context.Context, input order.CreateOrderInput)
 			{Status: order.StatusNew, ChangedAt: now},
 		},
 	}
-	return s.repository.Create(ctx, newOrder)
+	savedOrder, err := s.repository.Create(ctx, newOrder)
+	if err != nil {
+		return order.Order{}, err
+	}
+
+	if s.queue != nil {
+		s.queue.Submit(savedOrder.ID)
+	}
+
+	return savedOrder, nil
 }
 
 func (s *OrderService) GetByID(ctx context.Context, id int64) (order.Order, error) {
