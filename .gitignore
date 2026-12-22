@@ -1,1 +1,21 @@
-.idea
+# IDE
+.idea/
+.vscode/
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Go
+*.exe
+*.test
+*.out
+coverage.html
+bin/
+
+# Logs
+*.log
+
+# OS
+.DS_Store
